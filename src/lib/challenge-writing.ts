@@ -43,41 +43,23 @@ const reasonLabels: Record<string, string> = {
 };
 
 export function buildChallengeWritingPrompt(input: ChallengeWritingInput): string {
-  const issuerGuidance = input.pcn.issuerType === "TRANSPORT_AUTHORITY"
-    ? "This may involve a transport-authority restriction such as a TfL red route. Do not claim that loading was permitted, exempt, or outside the restriction unless the saved facts expressly establish it."
-    : input.pcn.issuerType === "PRIVATE"
-      ? "Use private parking notice terminology and do not rely on statutory council-PCN procedures."
-      : "Use council PCN terminology appropriate to the known notice and stage.";
+  const issuerGuidance = input.pcn.issuerType === "PRIVATE"
+    ? "Use private parking notice terminology."
+    : "Use terminology appropriate to the issuer and known challenge stage.";
   const evidenceGuidance = input.invoice
-    ? "For a loading or unloading challenge, treat the reviewed invoice as the primary evidential basis. Build the factual account from its reference, delivery address, customer or recipient, relevant date and stated time window alongside the PCN details. An invoice supports the challenge but is not conclusive proof of loading or an exemption."
+    ? "For loading or unloading, use the reviewed delivery docket or invoice as the primary evidence. Include its verified reference, commercial goods, recipient, address, date and stated time window where relevant. Do not describe an invoice alone as conclusive proof of loading or an exemption."
     : "No reviewed invoice is available. Do not imply that an invoice or delivery document exists.";
   const additionalCircumstances = input.additionalCircumstances.trim()
     ? `Administrator-supplied additional circumstances (use only this explicitly provided wording as supporting context, without presenting it as driver testimony): ${input.additionalCircumstances.trim()}.`
     : "";
 
-  return `Act as an experienced UK parking appeals specialist. Draft a concise, natural and persuasive British English challenge for manual review and submission.
+  return `Act as an experienced UK parking appeals specialist representing a commercial catering delivery company. Write a concise, confident and persuasive challenge in natural British English (aim for 120–170 words) seeking cancellation of the PCN.
 
-Writing requirements:
-- Address the issuing authority courteously and write in confident prose, not a generic template.
-- Identify PCN ${input.pcn.reference} and vehicle ${input.pcn.vehicleRegistration} accurately.
-- Present the strongest truthful ground supported by the saved facts: ${reasonLabels[input.reason] ?? input.reason}.
-- Explain the relevant chronology and evidence specifically, without unnecessary repetition or excessive legal jargon.
-- Clearly request cancellation of the PCN.
-- Do not use mechanical headings or internal labels such as "Grounds", "LOADING_UNLOADING", "Evidence review", "Analysis" or "Missing information" in challengeText.
-- Never include technical commentary, confidence assessments, evidence weaknesses or questions for the administrator in challengeText.
-- Put every material fact requiring confirmation in missingInformation instead of asserting it in the letter.
-- Do not rely on, invent or paraphrase driver statements. Never write "the driver confirms", "the driver states" or similar testimony.
-- Do not invent loading activity, distance, geographical proximity, legal exemptions, legislation, signage, dates, times or evidence.
-- Never describe a scheduled delivery window as a confirmed delivery time.
-- Do not conceal contradictions. Omit a contradicted proposition from the letter and describe the issue privately in missingInformation.
+Defend the case using the strongest verified facts. Identify PCN ${input.pcn.reference} and vehicle ${input.pcn.vehicleRegistration}. The selected reason is ${reasonLabels[input.reason] ?? input.reason}. ${evidenceGuidance} Mention relevant photographs only when they positively support the case. ${issuerGuidance}
 
-Evidence instructions:
-- A driver may stop on a nearby street, but different street names do not establish either proximity or separation.
-- Compare postcode districts privately. Agreement is only a clue; a difference or missing district is a warning, not a reason to discard the invoice. State shared postcode information only when useful and never turn it into a verified distance or proximity claim unless the private analysis says VERIFIED_NEARBY.
-- If the PCN observation time falls within a scheduled window, it is truthful to say the times are consistent; do not say this proves the delivery occurred.
-- Distinguish an invoice date from an explicitly recorded delivery date. Distinguish every scheduled window from confirmed delivery activity.
-- ${evidenceGuidance}
-- ${issuerGuidance}
+Do not investigate weaknesses in the letter: leave missing facts, contradictions and uncertainty in missingInformation for private review. Omit unsupported claims rather than mentioning doubts, speculative delays or gaps. Do not question signage, restrictions or enforcement unless specific evidence supports an argument that materially strengthens this case. Never invent delivery activity, driver statements, legal exemptions, proximity, dates, times or evidence. Treat a scheduled delivery window as a schedule, not a confirmed delivery time; an invoice date is not necessarily a delivery date. Different streets do not by themselves disprove a delivery; a matching postcode district is only a clue, not verified proximity. Do not conceal material contradictions or claim an exemption is established without evidence.
+
+Write only the finished letter in challengeText, without internal labels or evidence-review notes. End with a clear request to cancel the PCN.
 
 Challenge stage: ${input.stage}.
 Evidence selection: ${input.evidenceOption}.
@@ -86,7 +68,7 @@ Saved PCN facts: ${JSON.stringify(input.pcn)}.
 Reviewed invoice facts: ${JSON.stringify(input.invoice)}.
 Private evidence analysis (never quote its labels or concerns in challengeText): ${JSON.stringify(input.evidenceAnalysis)}.
 
-Return the structured challenge. challengeText must contain only the finished appeal letter. evidence must echo only reviewed supporting facts actually used. missingInformation must contain concise private confirmation requests and contradictions, never prose intended for the authority.`;
+Return the existing structured challenge: challengeText is the finished appeal only; evidence echoes reviewed facts actually used; missingInformation contains concise private confirmation requests and contradictions.`;
 }
 
 export function buildChatGptChallengePrompt(input: {
@@ -98,11 +80,9 @@ export function buildChatGptChallengePrompt(input: {
   const additionalCircumstances = input.additionalCircumstances.trim()
     ? `Explicit administrator-supplied additional circumstances (use as supporting context only, never as invented driver testimony): ${input.additionalCircumstances.trim()}`
     : "";
-  return `Write a concise, persuasive UK parking challenge in natural British English for manual review. Work only from the reviewed facts below${additionalCircumstances ? " and the explicitly supplied additional circumstances" : ""}.
+  return `Act as an experienced UK parking appeals specialist representing a commercial catering delivery company. Write a concise, confident and persuasive British English challenge (aim for 120–170 words) seeking cancellation of the PCN. Use only the reviewed facts below${additionalCircumstances ? " and the explicitly supplied additional circumstances" : ""}.
 
-Write like an experienced parking appeals specialist: courteous, confident, specific and free of generic filler. Identify the PCN and vehicle accurately and finish with a clear request to cancel the PCN. For a loading or unloading challenge, use the verified invoice as the primary basis: naturally identify its reference, delivery address, customer or recipient, relevant date and stated time window alongside the PCN details. Do not use headings such as "Grounds", internal enum labels, evidence-review notes, technical commentary or excessive legal jargon.
-
-Do not rely on, invent or paraphrase driver statements, including phrases such as "the driver confirms" or "the driver states". Include additional circumstances only when they appear explicitly below. Do not invent loading activity, distances, proximity, exemptions, legislation, signage, dates, times or documents. Different streets are normal for some deliveries, but a postcode match is only a clue; differing or missing postcode districts are a private warning and do not automatically invalidate the invoice. An invoice date is not necessarily a delivery date, and a scheduled delivery window is not confirmed delivery activity. For a TfL or other transport-authority notice, do not claim that loading was permitted on a red route unless the reviewed facts expressly establish it. Keep unsupported claims and substantive concerns out of the letter.
+Defend the case using the strongest verified evidence. Identify the PCN and vehicle accurately. For loading or unloading, prioritise the delivery docket or invoice, commercial goods, recipient, address, date and stated time window where relevant. Mention photographs only if they positively support the challenge. Do not discuss weaknesses, missing evidence, speculative delays or unnecessary doubts in the letter. Do not question signage, restrictions or enforcement without specific supporting evidence that materially strengthens the case. Never invent delivery activity, driver statements, legal exemptions, proximity, dates, times or documents. A scheduled window is not a confirmed delivery time; an invoice date is not necessarily a delivery date. Different streets do not alone disprove a delivery, and matching postcode districts do not prove proximity. Do not conceal material contradictions or claim an exemption is established without evidence. Use natural prose without internal labels or evidence-review notes. End with a clear request to cancel the PCN.
 
 Return only the finished editable challenge letter, with no commentary before or after it.
 

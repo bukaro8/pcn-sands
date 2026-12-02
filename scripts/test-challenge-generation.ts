@@ -136,9 +136,14 @@ I challenge PCN TF12345678 for vehicle AB12 CDE. Please review the circumstances
 Yours faithfully`;
 if (!challengeQualityReport({ ...professionalGeneration, challengeText: ungroundedLetter }, writingInput).blockingIssues.some((issue) => issue.code === "invoice_evidence_not_used")) throw new Error("A delivery-invoice challenge with no reviewed evidence grounding passed quality checks");
 const apiPrompt = buildChallengeWritingPrompt(writingInput);
-if (!apiPrompt.includes("experienced UK parking appeals specialist") || !apiPrompt.includes("primary evidential basis") || !apiPrompt.includes("TfL red route") || !apiPrompt.includes("scheduled delivery window as a confirmed delivery time") || !apiPrompt.includes("TF12345678") || apiPrompt.includes("Administrator-supplied additional circumstances")) throw new Error("Professional API writing brief is incomplete");
+if (!apiPrompt.includes("experienced UK parking appeals specialist") || !apiPrompt.includes("commercial catering delivery company") || !apiPrompt.includes("primary evidence") || !apiPrompt.includes("120–170 words") || !apiPrompt.includes("missingInformation") || !apiPrompt.includes("TF12345678") || apiPrompt.includes("Administrator-supplied additional circumstances")) throw new Error("Professional API writing brief is incomplete");
 const fallback = buildChatGptChallengePrompt({ stage: writingInput.stage, reason: writingInput.reason, additionalCircumstances: writingInput.additionalCircumstances, facts: { ...writingInput.pcn, invoice: writingInput.invoice, evidenceAnalysis: writingInput.evidenceAnalysis } });
-if (!fallback.includes("primary basis") || !fallback.includes("Return only the finished editable challenge letter") || !fallback.includes("TF12345678") || !fallback.includes("scheduled delivery window is not confirmed delivery activity") || fallback.includes("Explicit administrator-supplied additional circumstances")) throw new Error("ChatGPT fallback did not preserve the writing safeguards");
+if (!fallback.includes("commercial catering delivery company") || !fallback.includes("prioritise the delivery docket or invoice") || !fallback.includes("Return only the finished editable challenge letter") || !fallback.includes("TF12345678") || !fallback.includes("A scheduled window is not a confirmed delivery time") || fallback.includes("Explicit administrator-supplied additional circumstances")) throw new Error("ChatGPT fallback did not preserve the writing safeguards");
+for (const prompt of [apiPrompt, fallback]) {
+  if (!prompt.includes("Do not discuss weaknesses") && !prompt.includes("Do not investigate weaknesses")) throw new Error("Advocacy guidance missing from a challenge prompt");
+  if (!prompt.includes("Do not question signage, restrictions or enforcement")) throw new Error("Unsupported enforcement arguments were not excluded");
+  if (!prompt.includes("Mention relevant photographs") && !prompt.includes("Mention photographs")) throw new Error("Positive photographic evidence was omitted from guidance");
+}
 const explicitCircumstances = "The administrator confirmed that access restrictions required the vehicle to stop on the recorded street.";
 if (!buildChallengeWritingPrompt({ ...writingInput, additionalCircumstances: explicitCircumstances }).includes(explicitCircumstances) || !buildChatGptChallengePrompt({ stage: writingInput.stage, reason: writingInput.reason, additionalCircumstances: explicitCircumstances, facts: {} }).includes(explicitCircumstances)) throw new Error("Explicit additional circumstances were omitted");
 for (const [label, challengeText] of [
@@ -161,6 +166,15 @@ const unrelatedWritingInput: ChallengeWritingInput = { ...writingInput, invoice:
 const unrelatedLetter = professionalLetter.replace("201–203 Tooting High Street, SW17 0SZ", "1 Example Street, Manchester M1 1AA").replace("The PCN location and delivery address are both recorded in the SW17 postcode district, and the invoice is supplied as evidence of the delivery-related circumstances.", "The invoice is supplied as evidence of the recorded delivery-related circumstances.");
 const unrelatedGeneration = { ...professionalGeneration, challengeText: unrelatedLetter, evidence: { ...professionalGeneration.evidence, deliveryAddress: unrelatedWritingInput.invoice!.deliveryAddress } };
 if (challengeQualityIssues(unrelatedGeneration, unrelatedWritingInput).length) throw new Error("A postcode-district warning automatically rejected otherwise consistent invoice evidence");
+for (const example of [
+  { label: "documented catering delivery", text: professionalLetter, input: writingInput },
+  { label: "invoice reference without overstating the window", text: conciseEvidenceFirstLetter, input: writingInput },
+  { label: "different postcode district without claiming proximity", text: unrelatedLetter, input: unrelatedWritingInput },
+]) {
+  const generation = { ...professionalGeneration, challengeText: example.text, evidence: { ...professionalGeneration.evidence, deliveryAddress: example.input.invoice?.deliveryAddress ?? null } };
+  if (challengeQualityReport(generation, example.input).blockingIssues.length) throw new Error(`${example.label} was rejected by factual quality checks`);
+  if (/insufficient to demonstrate|does not prove|lack of evidence|cannot establish/i.test(example.text)) throw new Error(`${example.label} contains unnecessary discussion of weaknesses`);
+}
 const missingPostcode = analyzeDeliveryEvidence({ pcnLocation: "Trevelyan Road", deliveryAddress: "201–203 Tooting High Street", pcnTime: "11:24", deliveryTime: "11:00", deliveryTimeEnd: "11:30", deliveryTimeKind: "SCHEDULED_WINDOW" });
 if (!missingPostcode.location.detail.includes("could not be established") || !missingPostcode.location.detail.includes("invoice remains available")) throw new Error("Missing postcode district did not produce a private warning");
 const noInvoicePrompt = buildChallengeWritingPrompt({ ...writingInput, evidenceOption: "NO_ADDITIONAL_EVIDENCE", invoice: null });
