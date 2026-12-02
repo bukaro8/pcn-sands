@@ -4,9 +4,10 @@ import { PartyPopper } from "lucide-react";
 
 import { completeReminder, recordSubsequentNotice, updateChallengeStatusCheck, updatePcn } from "@/app/actions";
 import { ChallengeDecisionDialog } from "@/components/challenge-decision-dialog";
+import { CopyChallengeText } from "@/components/copy-challenge-text";
 import { ChallengeDraftEditor } from "@/components/challenge-draft-editor";
 import { InvoiceImport } from "@/components/invoice-import";
-import { PcnDetailSections } from "@/components/pcn-detail-sections";
+import { PcnDetailSections, type Section } from "@/components/pcn-detail-sections";
 import { DeletePcnButton } from "@/components/delete-pcn-button";
 import { DatabaseFailure } from "@/components/database-failure";
 import { PcnForm } from "@/components/pcn-form";
@@ -16,6 +17,7 @@ import { isDiscountExpired } from "@/lib/chatgpt-import";
 import { dateInputValue, formatDate, isOverdue, noticeTypes, statusLabel } from "@/lib/pcn";
 import { analyzeDeliveryEvidence, extractContraventionTime } from "@/lib/delivery-evidence";
 import { pcnDetailDefaultSections } from "@/lib/pcn-detail-sections";
+import { validateAppealUrl } from "@/lib/appeal-url";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +75,7 @@ export default async function PcnDetailPage({ params, searchParams }: { params: 
   const historyPreview = latestChallenge ? `Latest: ${statusLabel(latestChallenge.stage)} · ${statusLabel(latestChallenge.outcome)}` : "No submitted challenges";
   const noticePreview = latestNotice ? `Latest: ${statusLabel(latestNotice.noticeType)} · ${formatDate(latestNotice.receivedDate)}` : "No subsequent notices";
   const reminderPreview = nextReminder ? `Next: ${statusLabel(nextReminder.type)} · ${formatDate(nextReminder.dueAt)}` : "None scheduled";
+  const appealUrl = pcn.issuer.challengeUrl ? validateAppealUrl(pcn.issuer.challengeUrl) : null;
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -80,7 +83,7 @@ export default async function PcnDetailPage({ params, searchParams }: { params: 
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <div>
             <Link className="text-sm text-slate-600 underline" href="/pcns">PCNs</Link>
-            <h1 className="mt-1 text-xl font-semibold">{pcn.reference}</h1>
+            <h1 className="mt-1 text-3xl font-semibold tracking-wide">{pcn.vehicle.registrationDisplay}</h1><p className="mt-1 text-sm text-[var(--muted)]">PCN {pcn.reference} · {pcn.issuer.name}</p><div className="mt-3"><StatusBadge status={pcn.challengeStatus} /></div>
           </div>
           <div className="flex flex-wrap gap-2">
             <DeletePcnButton pcnId={pcn.id} />
@@ -93,18 +96,27 @@ export default async function PcnDetailPage({ params, searchParams }: { params: 
         {query.message && <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{query.message}</p>}
         {pcn.challengeStatus === "ACCEPTED" && <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800" role="status"><span className="flex size-10 items-center justify-center rounded-full bg-emerald-100"><PartyPopper className="size-5" /></span><div><strong>Challenge accepted — lovely news!</strong><p className="mt-1 text-sm">This PCN has been recorded as accepted.</p></div></div>}
 
+        {pcn.challengeStatus === "AWAITING_DECISION" && lifecycleChallenge && <Card><CardHeader><CardTitle>Awaiting the issuer&apos;s decision</CardTitle><p className="text-sm text-[var(--muted)]">Submitted {formatDate(lifecycleChallenge.submissionDate)} · {pcn.issuer.name}</p></CardHeader><CardContent className="space-y-4"><div className="flex flex-wrap gap-3">{appealUrl?.ok ? <a className="inline-flex min-h-11 items-center rounded-xl border border-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary)]" href={appealUrl.url} rel="noopener noreferrer" target="_blank">Check decision</a> : <span className="text-sm text-[var(--muted)]">No valid issuer portal link saved. Add one in the challenge workspace.</span>}<ChallengeDecisionDialog challengeId={lifecycleChallenge.id} currentOutcome={lifecycleChallenge.outcome} decisionDate={dateInputValue(lifecycleChallenge.decisionDate)} decisionNotes={lifecycleChallenge.decisionNotes ?? ""} paymentAmount={pcn.paymentAmountPence == null ? "" : (pcn.paymentAmountPence / 100).toFixed(2)} paymentDeadline={dateInputValue(pcn.paymentDeadline)} paymentReference={pcn.paymentReference ?? ""} paymentStatus={pcn.paymentStatus} pcnId={pcn.id} /></div>{lifecycleChallenge.challengeText && <div className="rounded-xl border border-[var(--line)] bg-[var(--primary-soft)] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Latest submitted challenge</h2><CopyChallengeText text={lifecycleChallenge.challengeText} /></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--ink)]">{lifecycleChallenge.challengeText}</p></div>}</CardContent></Card>}
+
         <section className="grid items-start gap-4 md:grid-cols-3">
           <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm text-slate-500">Vehicle</CardTitle></CardHeader><CardContent className="p-4 pt-0"><p className="text-lg font-semibold">{pcn.vehicle.registrationDisplay}</p><p className="mt-1 text-sm text-slate-600">{pcn.issuer.name}</p></CardContent></Card>
-          <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm text-slate-500">Lifecycle</CardTitle></CardHeader><CardContent className="p-4 pt-0"><div className="flex flex-wrap items-center justify-between gap-3"><StatusBadge status={pcn.challengeStatus} />{lifecycleChallenge && <ChallengeDecisionDialog challengeId={lifecycleChallenge.id} currentOutcome={lifecycleChallenge.outcome} decisionDate={dateInputValue(lifecycleChallenge.decisionDate)} decisionNotes={lifecycleChallenge.decisionNotes ?? ""} paymentAmount={pcn.paymentAmountPence == null ? "" : (pcn.paymentAmountPence / 100).toFixed(2)} paymentDeadline={dateInputValue(pcn.paymentDeadline)} paymentReference={pcn.paymentReference ?? ""} paymentStatus={pcn.paymentStatus} pcnId={pcn.id} />}</div>{lifecycleLabel !== statusLabel(pcn.challengeStatus) && <p className="mt-2 text-sm font-medium text-amber-800">{lifecycleLabel}</p>}{lifecycleChallenge?.decisionDate && lifecycleChallenge.outcome !== "PENDING" && <p className="mt-3 text-sm font-medium text-[var(--ink)]">{statusLabel(lifecycleChallenge.outcome)} on {formatDate(lifecycleChallenge.decisionDate)}</p>}<p className="mt-2 text-sm text-slate-600">Issue date: {formatDate(pcn.issueDate)}</p></CardContent></Card>
-          <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm text-slate-500">Payment</CardTitle></CardHeader><CardContent className="p-4 pt-0"><StatusBadge status={pcn.paymentStatus} /><p className="mt-2 text-sm text-slate-600">Current amount: {money(pcn.paymentAmountPence)}</p><p className={isOverdue(pcn.paymentStatus, pcn.paymentDeadline) ? "mt-1 text-sm font-medium text-rose-700" : "mt-1 text-sm text-slate-600"}>Current deadline: {formatDate(pcn.paymentDeadline)}{isOverdue(pcn.paymentStatus, pcn.paymentDeadline) ? " (overdue)" : ""}</p>{pcn.discountedAmountPence != null && <div className="mt-3 border-t pt-3"><p className="font-semibold text-emerald-800">Discounted: {money(pcn.discountedAmountPence)}</p><p className="text-sm text-slate-600">Until {formatDate(pcn.discountDeadline)}</p>{discountExpired && <p className="mt-1 text-sm font-medium text-amber-800">The reduced amount may no longer be available.</p>}</div>}{pcn.fullPenaltyAmountPence != null && <p className="mt-2 text-sm text-slate-600">Full penalty: {money(pcn.fullPenaltyAmountPence)}{pcn.fullPaymentDeadline ? ` · due ${formatDate(pcn.fullPaymentDeadline)}` : ""}</p>}</CardContent></Card>
+          <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm text-slate-500">Lifecycle</CardTitle></CardHeader><CardContent className="p-4 pt-0"><StatusBadge status={pcn.challengeStatus} />{lifecycleLabel !== statusLabel(pcn.challengeStatus) && <p className="mt-2 text-sm font-medium text-amber-800">{lifecycleLabel}</p>}{lifecycleChallenge?.decisionDate && lifecycleChallenge.outcome !== "PENDING" && <p className="mt-3 text-sm font-medium text-[var(--ink)]">{statusLabel(lifecycleChallenge.outcome)} on {formatDate(lifecycleChallenge.decisionDate)}</p>}<p className="mt-2 text-sm text-slate-600">Issue date: {formatDate(pcn.issueDate)}</p></CardContent></Card>
+          <Card><CardHeader className="p-4 pb-2"><CardTitle className="text-sm text-slate-500">Payment</CardTitle></CardHeader><CardContent className="p-4 pt-0"><StatusBadge status={pcn.paymentStatus} /><p className={isOverdue(pcn.paymentStatus, pcn.paymentDeadline) ? "mt-2 text-sm font-medium text-rose-700" : "mt-2 text-sm text-slate-600"}>Deadline: {formatDate(pcn.paymentDeadline)}{isOverdue(pcn.paymentStatus, pcn.paymentDeadline) ? " (overdue)" : ""}</p></CardContent></Card>
         </section>
 
-        <PcnDetailSections sections={[
+        <PcnDetailSections sections={([
+          {
+            id: "payment",
+            title: "Payment information",
+            preview: `${statusLabel(pcn.paymentStatus)} · ${money(pcn.paymentAmountPence)}`,
+            defaultOpen: false,
+            content: <div className="space-y-2 text-sm"><p>Current amount: {money(pcn.paymentAmountPence)}</p><p>Payment deadline: {formatDate(pcn.paymentDeadline)}</p>{pcn.discountedAmountPence != null && <div className="rounded-xl bg-[var(--primary-soft)] p-3"><p className="font-semibold">Discounted: {money(pcn.discountedAmountPence)}</p><p>Until {formatDate(pcn.discountDeadline)}</p>{discountExpired && <p className="font-medium text-[var(--terracotta)]">The reduced amount may no longer be available.</p>}</div>}{pcn.fullPenaltyAmountPence != null && <p>Full penalty: {money(pcn.fullPenaltyAmountPence)}{pcn.fullPaymentDeadline ? ` · due ${formatDate(pcn.fullPaymentDeadline)}` : ""}</p>}<p className="text-[var(--muted)]">Edit payment details in the Edit PCN section.</p></div>,
+          },
           {
             id: "invoice",
             title: "Delivery invoice evidence",
             preview: invoicePreview,
-            defaultOpen: defaultSections.invoiceEvidence,
+            defaultOpen: false,
             content: <InvoiceImport pcnId={pcn.id} evidence={pcn.invoiceEvidence ? { reference: pcn.invoiceEvidence.reference, invoiceDate: dateInputValue(pcn.invoiceEvidence.invoiceDate), deliveryDate: dateInputValue(pcn.invoiceEvidence.deliveryDate), deliveryAddress: pcn.invoiceEvidence.deliveryAddress, billingAddress: pcn.invoiceEvidence.billingAddress, recipient: pcn.invoiceEvidence.recipient, supplier: pcn.invoiceEvidence.supplier, description: pcn.invoiceEvidence.description, deliveryTime: pcn.invoiceEvidence.deliveryTime, deliveryTimeEnd: pcn.invoiceEvidence.deliveryTimeEnd, deliveryTimeKind: pcn.invoiceEvidence.deliveryTimeKind, otherFacts: pcn.invoiceEvidence.otherFacts } : null} />,
           },
           {
@@ -156,7 +168,7 @@ export default async function PcnDetailPage({ params, searchParams }: { params: 
             defaultOpen: false,
             content: <PcnForm action={updatePcn} issuers={issuers} pcn={pcn} />,
           },
-        ]} />
+        ] satisfies Section[]).sort((left, right) => pcn.challengeStatus === "AWAITING_CHALLENGE" ? Number(right.id === "challenge") - Number(left.id === "challenge") : 0)} />
       </div>
     </main>
   );

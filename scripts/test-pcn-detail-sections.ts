@@ -34,11 +34,11 @@ expectDefaults(
 );
 
 const detailPage = readFileSync(new URL("../src/app/pcns/[id]/page.tsx", import.meta.url), "utf8");
-const lifecycleStart = detailPage.indexOf("Lifecycle</CardTitle>");
-const decisionControl = detailPage.indexOf("<ChallengeDecisionDialog", lifecycleStart);
+const awaitingActions = detailPage.indexOf("Awaiting the issuer&apos;s decision");
+const decisionControl = detailPage.indexOf("<ChallengeDecisionDialog", awaitingActions);
 const collapsibleSections = detailPage.indexOf("<PcnDetailSections");
-if (lifecycleStart < 0 || decisionControl < lifecycleStart || decisionControl > collapsibleSections) {
-  throw new Error("The decision control is not rendered in the Lifecycle summary card");
+if (awaitingActions < 0 || decisionControl < awaitingActions || decisionControl > collapsibleSections) {
+  throw new Error("The decision control is not rendered beside the decision-check action");
 }
 if (detailPage.slice(collapsibleSections).includes("<ChallengeDecisionDialog")) {
   throw new Error("Challenge History still contains a duplicate decision control");
@@ -47,4 +47,4 @@ if (!detailPage.includes("{statusLabel(lifecycleChallenge.outcome)} on {formatDa
   throw new Error("The Lifecycle summary does not display the recorded decision and date");
 }
 
-console.log("PCN detail progressive-disclosure defaults and Lifecycle decision placement passed");
+console.log("PCN detail progressive-disclosure defaults and decision action placement passed");

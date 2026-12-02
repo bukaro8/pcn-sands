@@ -57,6 +57,9 @@ async function main() {
     ]);
     const decided = await prisma.pcn.findUniqueOrThrow({ where: { id: pcnId }, include: { challenges: true } });
     if (decided.challengeStatus !== "REJECTED" || decided.challenges[0]?.decisionNotes !== "Fictional regression decision note") throw new Error("Decision recording failed");
+    const rejectedTab = await prisma.pcn.findMany({ where: { challengeStatus: "REJECTED", id: pcnId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+    const awaitingTab = await prisma.pcn.findMany({ where: { challengeStatus: "AWAITING_DECISION", id: pcnId } });
+    if (rejectedTab.length !== 1 || awaitingTab.length !== 0) throw new Error("Decision did not move the case into the rejected list tab");
     if (decided.paymentDeadline?.toISOString() !== paymentDeadline.toISOString() || decided.paymentAmountPence !== 6500) throw new Error("Recording a rejection changed existing payment terms");
     console.log("Appeal link reuse/edit, 14-day follow-up, manual rescheduling, reminder history, decision recording, payment preservation and duplicate prevention successful");
   } finally {

@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Bell, ChevronDown, FileText, History, MailOpen, SlidersHorizontal, Sparkles } from "lucide-react";
 
-type SectionId = "invoice" | "challenge" | "history" | "notices" | "reminders" | "edit";
+type SectionId = "invoice" | "challenge" | "payment" | "history" | "notices" | "reminders" | "edit";
 
-type Section = {
+export type Section = {
   id: SectionId;
   title: string;
   preview: string;
@@ -17,6 +17,7 @@ type Section = {
 const icons = {
   invoice: FileText,
   challenge: Sparkles,
+  payment: FileText,
   history: History,
   notices: MailOpen,
   reminders: Bell,
