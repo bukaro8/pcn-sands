@@ -11,10 +11,22 @@ async function main() {
   const issuer = await prisma.issuer.create({ data: { name: `Report Council ${suffix}`, normalizedName: `report council ${suffix}`, type: "COUNCIL" } });
   const vehicle = await getOrCreateVehicle(`R${Date.now()}`);
   const reportIds: string[] = [];
-  let pcnId: string | undefined;
+  const pcnIds: string[] = [];
   try {
     const pcn = await prisma.pcn.create({ data: { reference: `REPORT-${suffix}`, vehicleId: vehicle.id, issuerId: issuer.id, contraventionLocation: "Report Street", contraventionDate: new Date("2040-01-02T00:00:00.000Z"), issueDate: new Date("2040-01-03T00:00:00.000Z"), noticeType: "ORIGINAL_PCN", challengeStatus: "AWAITING_DECISION", paymentStatus: "PAYMENT_REQUIRED", paymentDeadline: new Date("2040-01-20T00:00:00.000Z"), paymentAmountPence: 6500 } });
-    pcnId = pcn.id;
+    const pcnId = pcn.id;
+    pcnIds.push(pcnId);
+    for (const [label, status, outcome, decisionDate] of [
+      ["OLD-ACCEPTED-1", "ACCEPTED", "ACCEPTED", "2039-12-01T12:00:00.000Z"],
+      ["OLD-ACCEPTED-2", "ACCEPTED", "ACCEPTED", "2039-12-02T12:00:00.000Z"],
+      ["REJECTED", "REJECTED", "REJECTED", "2040-01-06T00:00:00.000Z"],
+      ["PREPARING", "AWAITING_CHALLENGE", null, null],
+      ["OLD-AWAITING", "AWAITING_DECISION", "PENDING", null],
+    ] as const) {
+      const item = await prisma.pcn.create({ data: { reference: `REPORT-${suffix}-${label}`, vehicleId: vehicle.id, issuerId: issuer.id, contraventionLocation: "Fictional Road", contraventionDate: new Date("2039-11-01T00:00:00.000Z"), issueDate: new Date("2039-11-02T00:00:00.000Z"), noticeType: "ORIGINAL_PCN", challengeStatus: status, paymentStatus: "NOT_REQUIRED" } });
+      pcnIds.push(item.id);
+      if (outcome) await prisma.challenge.create({ data: { pcnId: item.id, stage: "INITIAL", submissionDate: new Date("2039-11-03T12:00:00.000Z"), outcome, decisionDate: decisionDate ? new Date(decisionDate) : null } });
+    }
     const nextStatusCheckDate = new Date("2040-01-18T00:00:00.000Z");
     await prisma.challenge.create({ data: { pcnId, stage: "INITIAL", submissionDate: new Date("2040-01-04T00:00:00.000Z"), outcome: "PENDING", nextStatusCheckDate } });
     await prisma.challenge.create({ data: { pcnId, stage: "FORMAL", submissionDate: new Date("2040-01-05T00:00:00.000Z"), outcome: "ACCEPTED", decisionDate: new Date("2040-01-05T00:00:00.000Z") } });
@@ -28,9 +40,15 @@ async function main() {
     const entryOneAgain = weekOneAgain.entries.find((entry) => entry.pcnId === pcnId);
     if (entryOneAgain?.paymentAmountPence !== 8200 || entryOneAgain.paymentNoticeNumber !== 1) throw new Error("Repeated generation did not use current data or changed the same-period notice number");
     const summary = await reportForPdf(weekOne.id);
-    if (!summary || summary.submitted !== 1 || summary.accepted !== 1 || summary.outcomeCounts.awaiting !== 1 || summary.report.entries[0]?.paymentAmountPence !== 6500) throw new Error("Executive report counts or payment amount were incorrect");
+    if (!summary || summary.submitted !== 1 || summary.accepted !== 1 || summary.rejected !== 0 || summary.report.entries.find((entry) => entry.pcnId === pcnId)?.paymentAmountPence !== 6500) throw new Error("Executive report period activity or payment amount was incorrect");
+    const testEntries = summary.report.entries.filter((entry) => pcnIds.includes(entry.pcnId));
+    if (testEntries.length !== 6 || testEntries.filter((entry) => entry.challengeStatus === "ACCEPTED").length !== 2 || testEntries.filter((entry) => entry.challengeStatus === "REJECTED").length !== 1 || testEntries.filter((entry) => entry.challengeStatus === "AWAITING_DECISION").length !== 2 || testEntries.filter((entry) => entry.challengeStatus === "AWAITING_CHALLENGE").length !== 1) throw new Error("Older cases were missing from the weekly register");
+    if (Object.values(summary.outcomeCounts).reduce((sum, count) => sum + count, 0) !== summary.outcomeTotal || summary.outcomeTotal !== summary.report.entries.length) throw new Error("Weekly summary and register do not reconcile");
     const monthlySameWindow = await createReportSnapshot("MONTHLY", new Date("2040-01-06T09:00:00.000Z")); reportIds.push(monthlySameWindow.id);
     if (monthlySameWindow.type !== "MONTHLY" || monthlySameWindow.id === weekOneAgain.id) throw new Error("Weekly and monthly report histories were not independent");
+    const monthlySummary = await reportForPdf(monthlySameWindow.id);
+    if (!monthlySummary || monthlySummary.report.entries.filter((entry) => pcnIds.includes(entry.pcnId)).length !== 6 || monthlySummary.outcomeCounts.accepted < 2 || Object.values(monthlySummary.outcomeCounts).reduce((sum, count) => sum + count, 0) !== monthlySummary.outcomeTotal) throw new Error("Monthly overall counts and register do not reconcile");
+    if (monthlySummary.rejected !== 1 || monthlySummary.accepted !== 1 || monthlySummary.submitted !== 1) throw new Error("Monthly period activity was incorrect");
     const weekTwo = await createReportSnapshot("WEEKLY", new Date("2040-01-13T09:00:00.000Z")); reportIds.push(weekTwo.id);
     const entryTwo = weekTwo.entries.find((entry) => entry.pcnId === pcnId);
     if (entryTwo?.paymentNoticeNumber !== 2) throw new Error("Outstanding payment did not carry over as a second notice");
@@ -41,7 +59,7 @@ async function main() {
     console.log(`Versioned report generation, current-data snapshots, weekly/monthly independence and PDF generation successful; monthly report ${monthly.id} created`);
   } finally {
     if (reportIds.length) await prisma.reportHistory.deleteMany({ where: { id: { in: reportIds } } });
-    if (pcnId) await prisma.pcn.delete({ where: { id: pcnId } });
+    if (pcnIds.length) await prisma.pcn.deleteMany({ where: { id: { in: pcnIds } } });
     await prisma.vehicle.delete({ where: { id: vehicle.id } });
     await prisma.issuer.delete({ where: { id: issuer.id } });
     await prisma.$disconnect();

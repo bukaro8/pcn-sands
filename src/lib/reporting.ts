@@ -36,17 +36,10 @@ export async function createReportSnapshot(type: ReportType, now = new Date()) {
 }
 
 export async function createReportSnapshotForPeriod(type: ReportType, periodStart: Date, periodEnd: Date) {
-  const pcns = await prisma.pcn.findMany({
-    where: {
-      OR: [
-        { challenges: { some: { submissionDate: { gte: periodStart, lte: periodEnd } } } },
-        { challenges: { some: { decisionDate: { gte: periodStart, lte: periodEnd } } } },
-        { challenges: { some: { outcome: "PENDING", submissionDate: { lte: periodEnd } } } },
-        { paymentStatus: { in: ["PAYMENT_REQUIRED", "PAYMENT_UNCONFIRMED"] } },
-      ],
-    },
-    include: { challenges: true },
-  });
+  // The register is an overall snapshot; period boundaries apply only to activity flags.
+  const pcns = await prisma.pcn.findMany({ include: { challenges: true } });
+  const periodEndExclusive = new Date(periodEnd);
+  periodEndExclusive.setUTCDate(periodEndExclusive.getUTCDate() + 1);
 
   return prisma.$transaction(async (tx) => {
     const report = await tx.reportHistory.create({ data: { type, periodStart, periodEnd } });
@@ -55,9 +48,9 @@ export async function createReportSnapshotForPeriod(type: ReportType, periodStar
       const nextStatusCheckDate = pcn.challenges
         .filter((challenge) => challenge.outcome === "PENDING" && challenge.submissionDate && challenge.nextStatusCheckDate)
         .sort((left, right) => (right.submissionDate?.getTime() ?? 0) - (left.submissionDate?.getTime() ?? 0))[0]?.nextStatusCheckDate ?? null;
-      const submittedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.submissionDate && challenge.submissionDate >= periodStart && challenge.submissionDate <= periodEnd));
-      const acceptedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.outcome === "ACCEPTED" && challenge.decisionDate && challenge.decisionDate >= periodStart && challenge.decisionDate <= periodEnd));
-      const rejectedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.outcome === "REJECTED" && challenge.decisionDate && challenge.decisionDate >= periodStart && challenge.decisionDate <= periodEnd));
+      const submittedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.submissionDate && challenge.submissionDate >= periodStart && challenge.submissionDate < periodEndExclusive));
+      const acceptedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.outcome === "ACCEPTED" && challenge.decisionDate && challenge.decisionDate >= periodStart && challenge.decisionDate < periodEndExclusive));
+      const rejectedInPeriod = pcn.challenges.some((challenge) => Boolean(challenge.outcome === "REJECTED" && challenge.decisionDate && challenge.decisionDate >= periodStart && challenge.decisionDate < periodEndExclusive));
       let paymentNoticeNumber: number | null = null;
       if (outstanding) {
         const samePeriod = await tx.reportEntry.findFirst({
@@ -85,11 +78,12 @@ export async function reportForPdf(reportId: string) {
   const accepted = report.entries.filter((entry) => entry.acceptedInPeriod).length;
   const rejected = report.entries.filter((entry) => entry.rejectedInPeriod).length;
   const outcomeCounts = report.entries.reduce((counts, entry) => {
+    if (entry.challengeStatus === "AWAITING_CHALLENGE") counts.preparing += 1;
     if (entry.challengeStatus === "AWAITING_DECISION") counts.awaiting += 1;
     if (entry.challengeStatus === "ACCEPTED") counts.accepted += 1;
     if (entry.challengeStatus === "REJECTED") counts.rejected += 1;
     return counts;
-  }, { awaiting: 0, accepted: 0, rejected: 0 });
+  }, { preparing: 0, awaiting: 0, accepted: 0, rejected: 0 });
   const decided = accepted + rejected;
   return {
     report,
@@ -98,7 +92,7 @@ export async function reportForPdf(reportId: string) {
     rejected,
     pending: outcomeCounts.awaiting,
     outcomeCounts,
-    outcomeTotal: outcomeCounts.awaiting + outcomeCounts.accepted + outcomeCounts.rejected,
+    outcomeTotal: report.entries.length,
     successRate: decided ? Math.round((accepted / decided) * 100) : null,
   };
 }

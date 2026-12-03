@@ -111,6 +111,7 @@ export async function buildReportPdf(reportId: string): Promise<Uint8Array | nul
   text(first, "Overall recorded outcomes", 64, 660, 16, "bold", colour.forest);
   text(first, "One current status per PCN at the reporting date", 64, 643, 8, "regular", colour.muted);
   donut(first, [
+    { count: outcomeCounts.preparing, fill: colour.forest },
     { count: outcomeCounts.awaiting, fill: colour.amber },
     { count: outcomeCounts.accepted, fill: colour.sage },
     { count: outcomeCounts.rejected, fill: colour.terracotta },
@@ -120,25 +121,26 @@ export async function buildReportPdf(reportId: string): Promise<Uint8Array | nul
   text(first, "TOTAL CASES", 140, 524, 7, "bold", colour.muted);
 
   const legend = [
+    { label: "Preparing", count: outcomeCounts.preparing, fill: colour.forest, soft: colour.sageSoft },
     { label: "Awaiting decision", count: outcomeCounts.awaiting, fill: colour.amber, soft: colour.amberSoft },
     { label: "Accepted", count: outcomeCounts.accepted, fill: colour.sage, soft: colour.sageSoft },
     { label: "Rejected", count: outcomeCounts.rejected, fill: colour.terracotta, soft: colour.terracottaSoft },
   ];
   legend.forEach((item, index) => {
-    const y = 604 - index * 57;
-    rectangle(first, 292, y - 17, 231, 43, item.soft);
+    const y = 616 - index * 43;
+    rectangle(first, 292, y - 14, 231, 35, item.soft);
     rectangle(first, 305, y - 4, 10, 10, item.fill);
     text(first, item.label, 326, y, 10, "bold", colour.ink);
     text(first, String(item.count), 493, y - 1, 14, "bold", colour.forest);
   });
-  if (!outcomeTotal) text(first, "No submitted cases or recorded decisions in this snapshot.", 292, 458, 8, "regular", colour.muted);
+  if (!outcomeTotal) text(first, "No PCNs in this snapshot.", 292, 458, 8, "regular", colour.muted);
 
   const kpis = [
     { value: submitted, label: "NEW SUBMISSIONS" },
     { value: accepted, label: "ACCEPTED DECISIONS" },
     { value: rejected, label: "REJECTED DECISIONS" },
-    { value: pending, label: "AWAITING DECISION" },
-    ...(report.type === "MONTHLY" ? [{ value: successRate == null ? "-" : `${successRate}%`, label: "SUCCESS RATE" }] : []),
+    { value: pending, label: "CURRENTLY AWAITING" },
+    ...(report.type === "MONTHLY" ? [{ value: successRate == null ? "-" : `${successRate}%`, label: "PERIOD SUCCESS RATE" }] : []),
   ];
   const gap = 8; const boxWidth = (511 - gap * (kpis.length - 1)) / kpis.length;
   kpis.forEach((item, index) => {
